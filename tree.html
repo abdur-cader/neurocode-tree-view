@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Repository Tree</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@400;500;600;700&family=Red+Hat+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #111111;
+      --dot: #1e1e1e;
+      --surface: #1a1a1a;
+      --surface-raised: #222222;
+      --border: #2e2e2e;
+      --border-light: #3a3a3a;
+      --text: #e8e8e8;
+      --text-secondary: #a0a0a0;
+      --text-muted: #6a6a6a;
+      --accent: #f97316;
+      --accent-soft: rgba(249,115,22,0.12);
+      --accent-hover: #fb923c;
+      --green: #22c55e;
+      --yellow: #eab308;
+      --pink: #ec4899;
+      --purple: #a855f7;
+      --cyan: #06b6d4;
+      --red: #ef4444;
+      --shadow-sm: 0 1px 4px rgba(0,0,0,0.3);
+      --shadow-md: 0 4px 16px rgba(0,0,0,0.4);
+      --shadow-lg: 0 12px 40px rgba(0,0,0,0.5);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+
+    body {
+      font-family: 'Red Hat Display', system-ui, sans-serif;
+      background: var(--bg);
+      background-image: radial-gradient(circle, var(--dot) 1px, transparent 1px);
+      background-size: 22px 22px;
+      color: var(--text);
+      display: flex; flex-direction: column;
+    }
+
+    /* Header */
+    header {
+      padding: 0.6rem 1.2rem;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap;
+      z-index: 10;
+    }
+    .logo { font-weight: 700; font-size: 0.95rem; color: var(--accent); }
+    .hint { font-size: 0.72rem; color: var(--text-muted); }
+    .controls { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; margin-left: auto; }
+
+    button {
+      font-family: 'Red Hat Display', system-ui, sans-serif;
+      background: var(--surface-raised); border: 1px solid var(--border); color: var(--text);
+      border-radius: 8px; padding: 0.32rem 0.7rem; font-size: 0.78rem; font-weight: 500;
+      cursor: pointer; transition: all 0.15s;
+    }
+    button:hover { background: var(--border); border-color: var(--border-light); }
+    button:disabled { opacity: 0.35; cursor: default; }
+
+    #searchBox {
+      font-family: 'Red Hat Display', system-ui, sans-serif;
+      background: var(--surface-raised); border: 1px solid var(--border); color: var(--text);
+      border-radius: 8px; padding: 0.32rem 0.65rem; font-size: 0.78rem; width: 200px; outline: none;
+    }
+    #searchBox::placeholder { color: var(--text-muted); }
+    #searchBox:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+    input[type="file"] { display: none; }
+
+    /* Breadcrumb */
+    .breadcrumb {
+      padding: 0.4rem 1.2rem; font-size: 0.75rem; color: var(--text-muted);
+      display: flex; flex-wrap: wrap; gap: 0.15rem; align-items: center;
+      background: var(--surface); border-bottom: 1px solid var(--border);
+    }
+    .breadcrumb a { color: var(--accent); text-decoration: none; font-weight: 500; }
+    .breadcrumb a:hover { text-decoration: underline; color: var(--accent-hover); }
+    .breadcrumb .sep { margin: 0 0.1rem; opacity: 0.35; }
+
+    /* Canvas */
+    .canvas-wrap { flex: 1; position: relative; overflow: hidden; min-height: 0; }
+    svg { width: 100%; height: 100%; }
+
+    /* D3 node cards */
+    .node-card { cursor: pointer; }
+    .node-card .card-bg {
+      fill: var(--surface-raised); stroke: var(--border); stroke-width: 1px;
+      rx: 10; ry: 10; filter: url(#cardShadow);
+    }
+    .node-card:hover .card-bg { stroke: var(--accent); stroke-width: 1.5px; }
+    .node-card .type-bar { rx: 10; ry: 10; }
+    .node-card .card-title { font-size: 12.5px; font-weight: 600; fill: var(--text); font-family: 'Red Hat Display', sans-serif; }
+    .node-card .card-desc { font-size: 10.5px; fill: var(--text-secondary); font-family: 'Red Hat Display', sans-serif; }
+    .node-card .card-tag-bg { fill: var(--accent); opacity: 0.15; rx: 4; ry: 4; }
+    .node-card .card-tag-text { font-size: 8.5px; font-weight: 700; fill: var(--accent); font-family: 'Red Hat Mono', monospace; text-transform: uppercase; letter-spacing: 0.5px; }
+    .node--search-match .card-bg { stroke-width: 2.5px !important; stroke: var(--accent) !important; }
+
+    .link-line { fill: none; stroke: var(--accent); stroke-width: 1.5px; opacity: 0.3; }
+    .link-dot { fill: var(--accent); opacity: 0.6; }
+
+    /* Tooltip */
+    .tooltip {
+      position: absolute; max-width: 340px; font-size: 0.78rem;
+      background: var(--surface-raised); border-radius: 10px; border: 1px solid var(--border-light);
+      padding: 0.6rem 0.75rem; color: var(--text);
+      box-shadow: var(--shadow-lg); z-index: 30; pointer-events: none;
+    }
+    .tooltip .tt-title { font-weight: 600; margin-bottom: 0.15rem; }
+    .tooltip .tt-type { font-size: 0.68rem; color: var(--accent); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.2rem; }
+    .tooltip .tt-desc { color: var(--text-secondary); line-height: 1.4; }
+    .tooltip .tt-meta { font-size: 0.7rem; color: var(--text-muted); margin-top: 0.2rem; }
+
+    /* Detail panel */
+    .detail-panel {
+      position: absolute; top: 0; right: 0; width: 480px; max-width: 55%; height: 100%;
+      background: var(--surface); border-left: 1px solid var(--border);
+      padding: 1rem 1.2rem; box-shadow: -8px 0 32px rgba(0,0,0,0.4);
+      overflow-y: auto; font-size: 0.85rem; display: none; z-index: 20;
+    }
+    .detail-panel .close-btn {
+      position: sticky; top: 0; float: right; background: var(--surface-raised); border: 1px solid var(--border);
+      color: var(--text); border-radius: 6px; padding: 0.2rem 0.5rem; cursor: pointer; font-size: 0.8rem; z-index: 2;
+    }
+    .detail-panel .close-btn:hover { border-color: var(--accent); }
+    .detail-panel h3 { font-size: 1.05rem; font-weight: 700; margin: 0 0 0.2rem; }
+    .detail-panel .type-pill {
+      display: inline-block; font-size: 0.65rem; font-weight: 600; text-transform: uppercase;
+      letter-spacing: 0.05em; padding: 0.12rem 0.45rem; border-radius: 999px;
+      background: var(--accent); color: var(--bg);
+    }
+    .detail-panel .meta { font-size: 0.75rem; color: var(--text-muted); margin-bottom: 0.6rem; }
+    .detail-panel .sec {
+      font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em;
+      color: var(--accent); font-weight: 600; margin: 0.85rem 0 0.2rem; padding-top: 0.5rem;
+      border-top: 1px solid var(--border);
+    }
+    .detail-panel .sec:first-of-type { border-top: none; }
+    .detail-panel pre {
+      white-space: pre-wrap; word-break: break-word;
+      font-family: 'Red Hat Mono', 'Fira Code', monospace;
+      background: var(--bg); border-radius: 8px; border: 1px solid var(--border);
+      padding: 0.6rem 0.75rem; font-size: 0.78rem; line-height: 1.55; color: var(--text-secondary);
+      overflow-x: auto;
+    }
+    .detail-panel .desc-block {
+      color: var(--text-secondary); line-height: 1.6; font-size: 0.82rem; margin: 0.15rem 0 0.4rem;
+    }
+    .detail-panel ul, .detail-panel ol {
+      padding-left: 1.1rem; margin: 0.15rem 0 0.4rem; font-size: 0.8rem;
+      line-height: 1.6; color: var(--text-secondary);
+    }
+    .detail-panel .tag {
+      display: inline-block; padding: 0.12rem 0.5rem; border-radius: 6px; font-size: 0.72rem;
+      background: var(--accent-soft); border: 1px solid rgba(249,115,22,0.25); margin: 0.1rem 0.15rem 0.1rem 0;
+      font-weight: 500; color: var(--accent);
+    }
+
+    .status-bar {
+      padding: 0.35rem 1.2rem; font-size: 0.72rem; color: var(--text-muted);
+      background: var(--surface); border-top: 1px solid var(--border);
+      display: flex; justify-content: space-between;
+    }
+  </style>
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+</head>
+<body>
+  <header>
+    <div class="logo">Repo Tree</div>
+    <div class="hint">Click to drill down &middot; Shift+click for details</div>
+    <div class="controls">
+      <input type="text" id="searchBox" placeholder="Search nodes..." />
+      <label>
+        <button type="button"><span>Load JSON</span></button>
+        <input id="fileInput" type="file" accept="application/json" />
+      </label>
+      <button id="btnLoadDefault">Load tree.json</button>
+      <button id="btnBack" disabled>&larr; Back</button>
+    </div>
+  </header>
+  <div class="breadcrumb" id="breadcrumb"><span>No data loaded.</span></div>
+
+  <div class="canvas-wrap" id="canvasWrap">
+    <svg id="treeSvg">
+      <defs>
+        <filter id="cardShadow" x="-10%" y="-10%" width="120%" height="135%">
+          <feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#000" flood-opacity="0.35"/>
+        </filter>
+      </defs>
+    </svg>
+    <div id="tooltip" class="tooltip" style="display:none;"></div>
+    <div id="detailPanel" class="detail-panel"></div>
+  </div>
+
+  <div class="status-bar">
+    <div id="statusLeft"></div>
+    <div id="statusRight"></div>
+  </div>
+
+<script>
+const $ = id => document.getElementById(id);
+const fileInput = $('fileInput'), btnLoadDefault = $('btnLoadDefault'), btnBack = $('btnBack');
+const breadcrumbEl = $('breadcrumb'), svg = d3.select('#treeSvg');
+const tooltip = $('tooltip'), canvasWrap = $('canvasWrap'), detailPanel = $('detailPanel');
+const statusLeft = $('statusLeft'), statusRight = $('statusRight'), searchBox = $('searchBox');
+
+let fullRoot = null, currentRoot = null, pathStack = [], searchTerm = '';
+
+const ACCENT = '#f97316';
+
+function countAll(n) { let c = 1; (n.children || []).forEach(ch => c += countAll(ch)); return c; }
+function maxDepth(n) { if (!n.children || !n.children.length) return 1; return 1 + Math.max(...n.children.map(maxDepth)); }
+
+function matchesSearch(node) {
+  if (!searchTerm) return false;
+  const t = searchTerm.toLowerCase();
+  return (node.name||'').toLowerCase().includes(t) || (node.description||'').toLowerCase().includes(t)
+    || (node.purpose||'').toLowerCase().includes(t) || (node.path||'').toLowerCase().includes(t);
+}
+
+/* ---- Breadcrumb ---- */
+function updateBreadcrumb() {
+  breadcrumbEl.innerHTML = '';
+  if (!currentRoot) { breadcrumbEl.textContent = 'No data loaded.'; return; }
+  const chain = pathStack.concat(currentRoot);
+  chain.forEach((node, i) => {
+    if (i > 0) { const s = document.createElement('span'); s.className='sep'; s.textContent='\u203A'; breadcrumbEl.appendChild(s); }
+    const el = document.createElement(i < chain.length-1 ? 'a' : 'span');
+    el.textContent = node.name || 'root';
+    if (i < chain.length-1) {
+      el.href = '#';
+      el.onclick = e => { e.preventDefault(); currentRoot = chain[i]; pathStack = chain.slice(0,i); btnBack.disabled = !pathStack.length; drawTree(); };
+    }
+    breadcrumbEl.appendChild(el);
+  });
+}
+
+function updateStatus() {
+  if (!currentRoot) { statusLeft.textContent=''; statusRight.textContent=''; return; }
+  statusLeft.textContent = `${currentRoot.name} \u00B7 ${countAll(currentRoot)} nodes`;
+  statusRight.textContent = `Depth: ${maxDepth(currentRoot)}`;
+}
+
+/* ---- Tooltip ---- */
+function showTooltip(d, x, y) {
+  let html = `<div class="tt-title">${esc(d.name||'(node)')}</div>`;
+  html += `<div class="tt-type">${(d.type||'').toUpperCase()}</div>`;
+  const desc = d.purpose || d.description || '';
+  if (desc) html += `<div class="tt-desc">${esc(desc)}</div>`;
+  if (d.line_start) html += `<div class="tt-meta">Lines ${d.line_start}${d.line_end ? '-'+d.line_end : ''}</div>`;
+  if (d.path && d.type==='file') html += `<div class="tt-meta">${esc(d.path)}</div>`;
+  const kids = (d.children||[]).length;
+  if (kids) html += `<div class="tt-meta">${kids} children</div>`;
+  tooltip.innerHTML = html; tooltip.style.display = 'block';
+  const r = canvasWrap.getBoundingClientRect();
+  tooltip.style.left = Math.min(x - r.left + 14, r.width - 350) + 'px';
+  tooltip.style.top = Math.min(y - r.top + 14, r.height - 140) + 'px';
+}
+function hideTooltip() { tooltip.style.display='none'; tooltip.innerHTML=''; }
+function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+/* ---- Detail Panel ---- */
+function openDetail(d) {
+  if (!d) return;
+  let h = `<button class="close-btn" onclick="detailPanel.style.display='none'">\u2715</button>`;
+  h += `<h3>${esc(d.name||'(node)')}</h3>`;
+  h += `<span class="type-pill">${(d.type||'').toUpperCase()}</span>`;
+
+  let meta = '';
+  if (d.language) meta += d.language;
+  if (d.line_start) meta += (meta ? ' \u00B7 ' : '') + `Lines ${d.line_start}${d.line_end ? '-'+d.line_end : ''}`;
+  if (d.path) meta += (meta ? ' \u00B7 ' : '') + d.path;
+  if (meta) h += `<div class="meta">${esc(meta)}</div>`;
+
+  const purpose = d.purpose || d.description || '';
+  if (purpose) { h += `<div class="sec">Purpose</div><div class="desc-block">${esc(purpose)}</div>`; }
+
+  if (d.explanation) {
+    h += `<div class="sec">How It Works</div><div class="desc-block">${esc(d.explanation)}</div>`;
+  } else if (d.details && d.details !== purpose) {
+    h += `<div class="sec">How It Works</div><div class="desc-block">${esc(d.details)}</div>`;
+  }
+
+  if (d.code_sample) {
+    h += `<div class="sec">Code</div><pre>${esc(d.code_sample)}</pre>`;
+  }
+
+  if (d.logic_flow && d.logic_flow.length) {
+    h += `<div class="sec">Logic Flow</div><ol>`;
+    d.logic_flow.forEach(s => { h += `<li>${esc(s)}</li>`; });
+    h += '</ol>';
+  }
+  if (d.api_calls && d.api_calls.length) {
+    h += `<div class="sec">API Calls</div>`;
+    d.api_calls.forEach(a => { h += `<span class="tag">${esc(a)}</span>`; });
+  }
+  if (d.dependencies && d.dependencies.length) {
+    h += `<div class="sec">Dependencies</div>`;
+    d.dependencies.forEach(dep => { h += `<span class="tag">${esc(dep)}</span>`; });
+  }
+  if (d.usages && d.usages.length) {
+    h += `<div class="sec">Referenced In</div><ul>`;
+    d.usages.forEach(u => { h += `<li>${esc(u)}</li>`; });
+    h += '</ul>';
+  }
+  const kids = d.children || [];
+  if (kids.length) {
+    h += `<div class="sec">Children (${kids.length})</div><ul>`;
+    kids.slice(0,20).forEach(c => {
+      h += `<li><strong>${esc(c.name)}</strong> <span style="color:var(--text-muted);font-size:0.72rem">${c.type}</span></li>`;
+    });
+    if (kids.length > 20) h += `<li style="color:var(--text-muted)">... and ${kids.length-20} more</li>`;
+    h += '</ul>';
+  }
+  detailPanel.innerHTML = h; detailPanel.style.display = 'block';
+}
+
+/* ---- Draw Tree ---- */
+function drawTree() {
+  hideTooltip(); detailPanel.style.display = 'none';
+  svg.selectAll('*:not(defs)').remove();
+  if (!currentRoot) return;
+
+  const W = canvasWrap.clientWidth || 900;
+  const H = canvasWrap.clientHeight || 600;
+  const CARD_W = 220, CARD_H = 80, V_GAP = 60, H_GAP = 24;
+
+  const rootData = currentRoot;
+  const children = Array.isArray(rootData.children) ? rootData.children : [];
+  const gRoot = svg.append('g');
+  const g = gRoot.append('g');
+  const rootX = W / 2, rootY = 50;
+
+  function drawCard(parent, datum, x, y, isRoot) {
+    const hasKids = datum.children && datum.children.length > 0;
+    const isMatch = matchesSearch(datum);
+
+    const grp = parent.append('g')
+      .datum(datum)
+      .attr('class', 'node-card' + (isMatch ? ' node--search-match' : ''))
+      .attr('transform', `translate(${x},${y})`)
+      .style('cursor', 'pointer')
+      .on('click', (ev, d) => {
+        ev.stopPropagation();
+        if (ev.shiftKey) { openDetail(d); return; }
+        if (isRoot || !hasKids) { openDetail(d); return; }
+        pathStack.push(currentRoot); currentRoot = d; btnBack.disabled = false; drawTree();
+      })
+      .on('mousemove', (ev, d) => showTooltip(d, ev.clientX, ev.clientY))
+      .on('mouseleave', hideTooltip);
+
+    grp.append('rect').attr('class','card-bg')
+      .attr('x', -CARD_W/2).attr('y', -CARD_H/2).attr('width', CARD_W).attr('height', CARD_H);
+
+    // Left accent stripe
+    grp.append('rect')
+      .attr('x', -CARD_W/2).attr('y', -CARD_H/2).attr('width', 4).attr('height', CARD_H)
+      .attr('fill', ACCENT).attr('rx', 2);
+
+    // Type tag
+    const TAG_LABELS = {
+      repo: 'repo', features: 'features', feature: 'feature', domain: 'domain',
+      service: 'service', component: 'component', capability: 'capability',
+      architecture: 'arch', layer: 'layer', flow: 'flow', code: 'code',
+      folder: 'folder', file: 'file', function: 'function', class: 'class',
+    };
+    const tagLabel = TAG_LABELS[datum.type] || datum.type || 'node';
+    const tagX = -CARD_W/2 + 14;
+    const tagY = -CARD_H/2 + 14;
+    const tagW = tagLabel.length * 6.2 + 10;
+    grp.append('rect').attr('class','card-tag-bg')
+      .attr('x', tagX).attr('y', tagY - 8).attr('width', tagW).attr('height', 13);
+    grp.append('text').attr('class','card-tag-text')
+      .attr('x', tagX + 5).attr('y', tagY + 2)
+      .text(tagLabel);
+
+    // Title
+    const name = datum.name || '(node)';
+    const titleLines = wrapText(name, 28);
+    titleLines.forEach((line, li) => {
+      grp.append('text').attr('class','card-title')
+        .attr('x', -CARD_W/2 + 16).attr('y', -CARD_H/2 + 34 + li * 15)
+        .text(line);
+    });
+
+    // Description
+    const desc = datum.purpose || datum.description || '';
+    if (desc) {
+      const yOff = -CARD_H/2 + 34 + titleLines.length * 15 + 2;
+      const descLines = wrapText(desc, 36);
+      descLines.slice(0,2).forEach((line, li) => {
+        grp.append('text').attr('class','card-desc')
+          .attr('x', -CARD_W/2 + 16).attr('y', yOff + li * 13)
+          .text(line);
+      });
+    }
+  }
+
+  function wrapText(str, maxChars) {
+    if (str.length <= maxChars) return [str];
+    const words = str.split(/\s+/);
+    const lines = []; let cur = '';
+    for (const w of words) {
+      if ((cur + ' ' + w).trim().length > maxChars && cur) { lines.push(cur); cur = w; }
+      else { cur = (cur + ' ' + w).trim(); }
+    }
+    if (cur) lines.push(cur);
+    return lines.slice(0, 3);
+  }
+
+  drawCard(g, rootData, rootX, rootY, true);
+
+  const marginX = 30;
+  const avail = Math.max(400, W - marginX*2);
+  const perRow = Math.max(2, Math.min(6, Math.floor(avail / (CARD_W + H_GAP))));
+  const positions = [];
+  children.forEach((child, idx) => {
+    const row = Math.floor(idx / perRow);
+    const col = idx % perRow;
+    const colsInRow = Math.min(perRow, children.length - row * perRow);
+    const rowW = colsInRow * CARD_W + (colsInRow-1) * H_GAP;
+    const startX = W/2 - rowW/2 + CARD_W/2;
+    positions.push({
+      x: startX + col * (CARD_W + H_GAP),
+      y: rootY + CARD_H/2 + V_GAP + row * (CARD_H + V_GAP) + CARD_H/2,
+      data: child,
+    });
+  });
+
+  positions.forEach(p => {
+    const sy = rootY + CARD_H/2;
+    const ey = p.y - CARD_H/2;
+    const midY = (sy + ey) / 2;
+    g.append('path').attr('class','link-line')
+      .attr('d', `M${rootX},${sy} C${rootX},${midY} ${p.x},${midY} ${p.x},${ey}`);
+    g.append('circle').attr('class','link-dot').attr('cx', rootX).attr('cy', sy).attr('r', 3);
+    g.append('circle').attr('class','link-dot').attr('cx', p.x).attr('cy', ey).attr('r', 3);
+  });
+
+  positions.forEach(p => drawCard(g, p.data, p.x, p.y, false));
+
+  const zoom = d3.zoom().scaleExtent([0.2, 3]).on('zoom', e => gRoot.attr('transform', e.transform));
+  svg.call(zoom).transition().duration(200).call(zoom.transform, d3.zoomIdentity);
+  updateBreadcrumb(); updateStatus();
+}
+
+/* ---- Load ---- */
+function loadJson(obj) { fullRoot = obj; currentRoot = fullRoot; pathStack = []; btnBack.disabled = true; drawTree(); }
+
+fileInput.addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = ev => { try { loadJson(JSON.parse(ev.target.result)); } catch(err) { alert('Parse error: '+err); } };
+  r.readAsText(f);
+});
+btnLoadDefault.addEventListener('click', async () => {
+  try { const r = await fetch('tree.json',{cache:'no-store'}); if (!r.ok) throw new Error(r.status); loadJson(await r.json()); }
+  catch(e) { alert('Could not load tree.json: '+e); }
+});
+btnBack.addEventListener('click', () => {
+  if (!pathStack.length) return;
+  currentRoot = pathStack.pop(); btnBack.disabled = !pathStack.length; drawTree();
+});
+canvasWrap.addEventListener('click', hideTooltip);
+
+let searchTimeout;
+searchBox.addEventListener('input', () => {
+  clearTimeout(searchTimeout);
+  searchTimeout = setTimeout(() => { searchTerm = searchBox.value.trim(); if (currentRoot) drawTree(); }, 250);
+});
+
+(async () => { try { const r = await fetch('tree.json',{cache:'no-store'}); if (r.ok) loadJson(await r.json()); } catch(e){} })();
+</script>
+</body>
+</html>
